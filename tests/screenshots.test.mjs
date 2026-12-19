@@ -35,6 +35,7 @@ import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import crypto from 'node:crypto';
 import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
@@ -49,7 +50,7 @@ const USERS = [
 const VIEWPORTS = [390, 820, 1440, 2560];
 const VIEWPORT_HEIGHT = 900;
 
-const SHOT_DIR = new URL('./screenshots/', import.meta.url).pathname;
+const SHOT_DIR = fileURLToPath(new URL('./screenshots/', import.meta.url));
 
 let mongod;
 let mongoUri;
@@ -99,7 +100,7 @@ before(async () => {
   const port = await freePort();
   baseUrl = `http://127.0.0.1:${port}`;
   serverProc = spawn('node', ['server.js'], {
-    cwd: new URL('..', import.meta.url).pathname,
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
     env: {
       ...process.env,
       PORT: String(port),
