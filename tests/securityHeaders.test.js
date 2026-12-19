@@ -16,6 +16,12 @@ const EXPECTED = {
   'Referrer-Policy': 'no-referrer'
 };
 
+test('CSP allows the YouTube IFrame player (script + frame) and nothing broader', () => {
+  assert.match(CONTENT_SECURITY_POLICY, /script-src [^;]*https:\/\/www\.youtube\.com/);
+  assert.match(CONTENT_SECURITY_POLICY, /frame-src [^;]*https:\/\/www\.youtube-nocookie\.com/);
+  assert.equal(CONTENT_SECURITY_POLICY.includes('*'), false);
+});
+
 test('securityHeaders sets all five headers on the response', () => {
   const headers = {};
   const res = { setHeader: (name, value) => { headers[name] = value; } };

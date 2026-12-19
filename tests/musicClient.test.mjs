@@ -65,11 +65,11 @@ test('buildRadioTrack / buildYouTubeTrack shape the queue-add payload', () => {
     duration: null
   });
   assert.deepEqual(
-    buildYouTubeTrack({ audioUrl: 'https://googlevideo.example/a', title: 'Song', duration: 204 }),
-    { title: 'Song', url: 'https://googlevideo.example/a', source: 'youtube', duration: 204 }
+    buildYouTubeTrack({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: 'Song', duration: 204 }),
+    { title: 'Song', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', source: 'youtube', duration: 204 }
   );
   // A resolved track with no duration stays null, never NaN.
-  assert.equal(buildYouTubeTrack({ audioUrl: 'https://g.example/a', title: 'T' }).duration, null);
+  assert.equal(buildYouTubeTrack({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: 'T' }).duration, null);
 });
 
 test('validateTrack accepts good payloads and rejects bad ones', () => {
@@ -156,7 +156,7 @@ test('MusicPanel renders the idle countdown and the disconnect notice with a dis
   assert.ok(musicPanel.includes('music-idle-warning'), 'the countdown must carry its class for the smoke test');
   assert.ok(musicPanel.includes('music-idle-notice'), 'the disconnect notice must carry its class');
   assert.ok(musicPanel.includes('onDismissIdleNotice'), 'the disconnect notice must be dismissible');
-  assert.ok(musicPanel.includes("YouTube couldn't fetch this track right now"), 'a 502 must explain itself inline and leave radio working');
+  assert.ok(musicPanel.includes("That video can't be played here"), 'a 502 must explain itself inline and leave radio working');
   assert.ok(musicPanel.includes('data-music-live'), 'the panel must expose whether a music track is live, for the smoke test');
 });
 

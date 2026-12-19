@@ -77,13 +77,14 @@ export function buildRadioTrack(rawUrl, typedTitle) {
   };
 }
 
-// The queue-add payload for a resolved YouTube track: the server's
-// POST /api/music/youtube already answered with the playable
-// audioUrl, title and duration — the client only reshapes it.
+// The queue-add payload for a checked YouTube track: the server's
+// POST /api/music/youtube answered with the canonical watch url and
+// title — the client only reshapes it. Playback is YouTube's own
+// IFrame player in every listener's browser.
 export function buildYouTubeTrack(resolved) {
   return {
-    title: resolved?.title || 'YouTube track',
-    url: resolved?.audioUrl || '',
+    title: resolved?.title || 'YouTube video',
+    url: resolved?.url || '',
     source: 'youtube',
     duration: typeof resolved?.duration === 'number' ? resolved.duration : null
   };

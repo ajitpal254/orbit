@@ -19,6 +19,7 @@ import CharacterArt from './CharacterAvatar';
 import { avatarCharacterById } from '../avatars';
 import { Icon, SignalBars } from './icons';
 import MusicPanel from './MusicPanel';
+import YouTubePlayer from './YouTubePlayer';
 import { IDLE_DISCONNECT_MESSAGE, playbackUrlFor } from '../music';
 
 // Short relative age for a knock row ("just now", "5m ago", "3h ago") —
@@ -771,7 +772,9 @@ export default function RoomView({ user, room, onLeave, onMinimize, session, dis
       }
       if (!el.paused) el.pause();
     };
-    if (!amDj || !musicState.nowPlaying || !musicState.playing) {
+    // YouTube tracks play in each listener's own IFrame player
+    // (YouTubePlayer), never through this element / the voice engine.
+    if (!amDj || !musicState.nowPlaying || !musicState.playing || musicState.nowPlaying.source === 'youtube') {
       stopLocal();
       return undefined;
     }
@@ -1642,6 +1645,19 @@ export default function RoomView({ user, room, onLeave, onMinimize, session, dis
           DOM — RoomView stays mounted when the call is minimized, so
           the music keeps playing across navigation. */}
       <audio ref={djAudioRef} className="dj-audio" preload="auto" />
+      {musicState.nowPlaying?.source === 'youtube' && (
+        <YouTubePlayer
+          track={musicState.nowPlaying}
+          playing={musicState.playing}
+          position={musicState.position}
+          volume={musicVolume}
+          muted={musicMuted}
+          deafened={deafened}
+          isDj={isDj}
+          onEnded={() => getSocket().emit('music-skip', { roomId: room.id })}
+          onError={() => getSocket().emit('music-skip', { roomId: room.id })}
+        />
+      )}
       <div className="room-header">
         <button className="btn btn-text" onClick={handleLeave}><Icon name="chevron-left" size={16} /> Rooms</button>
         <div className="room-title">
@@ -2359,7 +2375,7 @@ export default function RoomView({ user, room, onLeave, onMinimize, session, dis
           canStop={canStopMusic}
           musicVolume={musicVolume}
           musicMuted={musicMuted}
-          musicLive={musicLive}
+          musicLive={musicLive || (musicState.nowPlaying?.source === 'youtube' && musicState.playing)}
           idleWarning={idleWarning}
           idleNotice={idleNotice}
           onDismissIdleNotice={() => setIdleNotice('')}

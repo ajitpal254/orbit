@@ -26,12 +26,12 @@
 //   - No other external hosts: no CDNs, no embeds.
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' https://accounts.google.com/gsi/client https://www.googletagmanager.com",
+  "script-src 'self' https://accounts.google.com/gsi/client https://www.googletagmanager.com https://www.youtube.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https://www.google-analytics.com",
   "font-src 'self'",
   "connect-src 'self' ws: wss: https://accounts.google.com https://www.google-analytics.com",
-  "frame-src https://accounts.google.com",
+  "frame-src https://accounts.google.com https://www.youtube-nocookie.com https://www.youtube.com",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",
