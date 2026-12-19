@@ -7,3 +7,4 @@ public/*.html text eol=lf
 public/*.webmanifest text eol=lf
 public/**/*.png binary
 public/*.png binary
+frontend/index.html text eol=lf
