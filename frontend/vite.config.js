@@ -48,7 +48,16 @@ export default defineConfig({
         // are deliberately not in this list (no duplicates). woff2 is
         // here too: the self-hosted @fontsource fonts must work offline
         // like everything else.
-        globPatterns: ['**/*.{js,css,html,woff2}']
+        globPatterns: ['**/*.{js,css,html,woff2}'],
+        // Sort the precache list: glob order follows the filesystem,
+        // which differs between Windows and Linux, and CI diffs the
+        // committed public/sw.js against its own Linux build.
+        manifestTransforms: [
+          (entries) => ({
+            manifest: [...entries].sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0)),
+            warnings: []
+          })
+        ]
       },
       includeAssets: ['icon-192.png', 'icon-512.png'],
       manifest: {
