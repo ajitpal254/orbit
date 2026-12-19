@@ -59,6 +59,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { createServer as createNetServer } from 'node:net';
 import dgram from 'node:dgram';
 import crypto from 'node:crypto';
@@ -146,7 +147,7 @@ before(async () => {
   const port = await freePort();
   baseUrl = `http://127.0.0.1:${port}`;
   serverProc = spawn('node', ['server.js'], {
-    cwd: new URL('..', import.meta.url).pathname,
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
     env: {
       ...process.env,
       PORT: String(port),
@@ -474,7 +475,7 @@ test('smoke: two users join a room and voice starts', { timeout: 240000 }, async
 
     await pageB.goto(linkUrl);
     // The join POST shares the server's per-IP rate-limit budget
-    // (120/min, rolling) with every poll both pages make — Home
+    // (600/min, rolling) with every poll both pages make — Home
     // refreshes presence every 5s — so on a fast run it can
     // legitimately 429. That is the limiter doing its job, not a
     // broken link: retry the link, waiting out the rolling window,

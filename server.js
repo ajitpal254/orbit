@@ -69,7 +69,12 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.use('/api', rateLimitMiddleware());
+// General per-IP ceiling for the whole API. The app polls room presence
+// every 5s from two places, so a couple of friends on one network
+// (home, office, carrier NAT) share this bucket; 120/min was tripped by
+// two users in one room. Sensitive routes (login, register, password
+// reset, friend requests) keep their own much tighter limiters.
+app.use('/api', rateLimitMiddleware(600));
 app.use('/api', csrfMiddleware);
 app.use('/api', apiRoutes);
 

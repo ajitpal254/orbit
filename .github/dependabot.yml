@@ -6,6 +6,11 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
+    # vite 8.4.x builds a different bundle per absolute project path, so the
+    # committed public/ can never match CI's build (CI freshness check).
+    # Pinned to 8.3.7; lift this once a fixed vite release is verified.
+    ignore:
+      - dependency-name: vite
   - package-ecosystem: npm
     directory: /electron
     schedule: { interval: weekly }
