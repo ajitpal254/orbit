@@ -230,7 +230,7 @@ test('the rate limit trips after the cap (10 per 15 min per IP)', async (t) => {
 
   // Earlier tests in this file already spent part of the per-IP
   // bucket, so fire until the 429 lands instead of assuming an
-  // exact remaining count. The global /api limiter (120/min) is far
+  // exact remaining count. The global /api limiter (600/min) is far
   // above this file's total request count, so a 429 here is the
   // music-route limiter.
   await withStubbedResolver(async () => ({
