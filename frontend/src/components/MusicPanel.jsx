@@ -73,9 +73,9 @@ export default function MusicPanel({
     }
     setFormError('');
     if (source === 'youtube') {
-      // YouTube needs the server to extract a playable audio URL
-      // first — the raw watch URL is not playable in an <audio>
-      // element. A 502 leaves the panel usable: radio/MP3 still works.
+      // YouTube links are checked by the server first (title, and
+      // whether the video allows embedding). A 502 leaves the panel
+      // usable: radio/MP3 still works.
       setResolving(true);
       try {
         const resolved = await resolveYouTube(rawUrl, roomId);
@@ -90,7 +90,7 @@ export default function MusicPanel({
         setTitle('');
       } catch (err) {
         if (err?.status === 502 || err?.message === 'YOUTUBE_UNAVAILABLE') {
-          setFormError("YouTube couldn't fetch this track right now — try a radio or MP3 link instead.");
+          setFormError("That video can't be played here (private, removed or embedding disabled) — try another link.");
         } else if (err?.status === 400 || err?.message === 'INVALID_URL') {
           setFormError("That YouTube link doesn't look valid.");
         } else if (err?.status === 429) {
@@ -264,7 +264,7 @@ export default function MusicPanel({
       </form>
       {formError && <p className="error" role="alert">{formError}</p>}
       <p className="muted music-note">
-        YouTube links are fetched by the server; anything else plays as a direct radio / MP3 stream.
+        YouTube links play in a small YouTube player for everyone in the room; anything else plays as a direct radio / MP3 stream.
       </p>
     </section>
   );

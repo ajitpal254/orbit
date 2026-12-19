@@ -6,8 +6,8 @@
 // skip instead of failing — same pattern as
 // tests/leaveBeaconRoutes.test.js. The resolver itself is stubbed
 // (routes/api.js imports lib/youtube as a namespace, so the test
-// replaces youtube.resolveYouTubeAudio and restores it) — no test
-// ever calls the real yt-dlp binary or YouTube.
+// replaces youtube.resolveYouTube and restores it) — no test
+// ever calls YouTube.
 //
 // CSRF: the route is a normal POST behind the global csrfMiddleware,
 // so every call carries the session cookie + x-csrf-token, exactly
@@ -138,16 +138,21 @@ const setup = async () => {
 };
 
 const YT_URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
-const GOOD_AUDIO_URL = 'https://rr2---sn-p5qlsnd6.googlevideo.com/videoplayback?expire=1&sig=abc';
+const RESOLVED = {
+  videoId: 'dQw4w9WgXcQ',
+  url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  title: 'Test Song',
+  duration: null
+};
 
 // Stub the resolver for one test, restoring it afterwards even on failure.
 const withStubbedResolver = async (impl, fn) => {
-  const original = youtube.resolveYouTubeAudio;
-  youtube.resolveYouTubeAudio = impl;
+  const original = youtube.resolveYouTube;
+  youtube.resolveYouTube = impl;
   try {
     await fn();
   } finally {
-    youtube.resolveYouTubeAudio = original;
+    youtube.resolveYouTube = original;
   }
 };
 
@@ -208,15 +213,15 @@ test('a resolver failure is 502 YOUTUBE_UNAVAILABLE, never a 500', async (t) => 
   });
 });
 
-test('a stubbed success returns 200 with audioUrl + title + duration', async (t) => {
+test('a stubbed success returns 200 with videoId + url + title + duration', async (t) => {
   if (skipIfNoMongo(t)) return;
 
   await withStubbedResolver(async () => ({
-    audioUrl: GOOD_AUDIO_URL, title: 'Test Song', duration: 213
+    ...RESOLVED
   }), async () => {
     const res = await resolve(aliceJar, { url: YT_URL, roomId: String(publicRoom._id) });
     assert.equal(res.status, 200, JSON.stringify(res.body));
-    assert.deepEqual(res.body, { audioUrl: GOOD_AUDIO_URL, title: 'Test Song', duration: 213 });
+    assert.deepEqual(res.body, RESOLVED);
   });
 });
 
@@ -229,7 +234,7 @@ test('the rate limit trips after the cap (10 per 15 min per IP)', async (t) => {
   // above this file's total request count, so a 429 here is the
   // music-route limiter.
   await withStubbedResolver(async () => ({
-    audioUrl: GOOD_AUDIO_URL, title: 'Test Song', duration: 213
+    ...RESOLVED
   }), async () => {
     let saw429 = false;
     for (let i = 0; i < 15; i++) {

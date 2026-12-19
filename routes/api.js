@@ -47,8 +47,8 @@ const {
 } = require('../lib/media');
 const { normalizeUrl, fetchUnfurl, UNFURL_CACHE_TTL_MS } = require('../lib/unfurl');
 // Namespace import (not destructured): tests stub
-// youtube.resolveYouTubeAudio with a fake resolver so the route can
-// be exercised without the real yt-dlp binary (same pattern as
+// youtube.resolveYouTube with a fake resolver so the route can
+// be exercised without calling YouTube (same pattern as
 // googleAuth above).
 const youtube = require('../lib/youtube');
 const { isYouTubeUrl } = youtube;
@@ -77,8 +77,8 @@ const router = express.Router();
 // login (search fires while typing, debounced on the client).
 const friendLimit = rateLimitMiddleware(30, 15 * 60 * 1000);
 
-// YouTube resolution is a server-side extraction per request
-// (yt-dlp spawns a process), so it gets its own tight cap: 10 per
+// YouTube resolution is an outbound lookup per request, so it
+// gets its own tight cap: 10 per
 // 15 minutes per IP — same window as the auth routes. Note this is
 // per-IP like every other rateLimitMiddleware use, not per-user.
 const musicYoutubeLimit = rateLimitMiddleware(10, 15 * 60 * 1000);
@@ -2094,19 +2094,17 @@ router.post('/unfurl', authMiddleware, friendLimit, asyncHandler(async (req, res
 
 // --- MUSIC BOT: YOUTUBE RESOLUTION (v0.10.0) ---
 
-// POST /api/music/youtube { url, roomId } — resolve a YouTube link
-// to a direct audio stream URL (lib/youtube.js, yt-dlp) so the DJ's
-// browser can play it. The client calls this first and queues only
-// the resolved googlevideo URL — a raw youtube.com URL never
-// reaches the queue. Radio / direct-MP3 playback never touches
-// this endpoint.
+// POST /api/music/youtube { url, roomId } — check a YouTube link
+// (lib/youtube.js, oEmbed) and answer { videoId, url, title,
+// duration }. Every listener then plays the video in YouTube's own
+// IFrame player; the server never fetches YouTube media. Radio /
+// direct-MP3 playback never touches this endpoint.
 //   - 400 INVALID_URL: not a YouTube URL.
 //   - 403: roomId is not a valid ObjectId, the room does not exist,
 //     or the caller cannot see it (private rooms stay members-only).
-//   - 502 YOUTUBE_UNAVAILABLE: yt-dlp missing / failed / timed out /
-//     blocked / no stream URL — the route never 500s on an
-//     extraction failure. The resolved URL is signed and short-lived;
-//     it is never logged.
+//   - 502 YOUTUBE_UNAVAILABLE: lookup failed / timed out, or the
+//     video is private, removed or not embeddable — the route never
+//     500s on a lookup failure.
 router.post('/music/youtube', authMiddleware, musicYoutubeLimit, asyncHandler(async (req, res) => {
   const { url, roomId } = req.body || {};
   if (!isYouTubeUrl(url)) return res.status(400).json({ error: 'INVALID_URL' });
@@ -2116,13 +2114,11 @@ router.post('/music/youtube', authMiddleware, musicYoutubeLimit, asyncHandler(as
     return res.status(403).json({ error: 'Room not found' });
   }
   try {
-    const resolved = await youtube.resolveYouTubeAudio(url);
+    const resolved = await youtube.resolveYouTube(url);
     res.json(resolved);
   } catch (err) {
-    // Every extraction failure is a 502, never a 500 — and never a
-    // crash. The resolver already logged a coarse reason; log the
-    // room here for support, never the URL or the stream URL.
-    req.log.warn({ err: err?.code || 'extraction-failed', roomId: String(room._id) }, 'YouTube resolution failed');
+    // Every lookup failure is a 502, never a 500 — and never a crash.
+    req.log.warn({ err: err?.code || 'lookup-failed', roomId: String(room._id) }, 'YouTube resolution failed');
     res.status(502).json({ error: 'YOUTUBE_UNAVAILABLE' });
   }
 }));

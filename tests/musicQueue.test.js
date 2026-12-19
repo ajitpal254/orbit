@@ -12,6 +12,7 @@ const {
   removeTrack,
   advance,
   setPlaying,
+  currentPositionSec,
   claimDj,
   releaseDj,
   djForRoom,
@@ -28,7 +29,7 @@ const OTHER = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 const ytTrack = (over = {}) => ({
   id: 'track-1',
   title: 'Test Song',
-  url: 'https://rr1---sn-abc123.googlevideo.com/videoplayback?expire=1&sig=abc',
+  url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
   source: 'youtube',
   duration: 213,
   addedBy: DJ,
@@ -49,7 +50,7 @@ const radioTrack = (over = {}) => ({
 test('fresh state is empty, silent, and inactive', () => {
   const store = createMusicStore();
   const state = getOrCreateMusicState(store, ROOM);
-  assert.deepEqual(state, { dj: null, queue: [], nowPlaying: null, playing: false });
+  assert.deepEqual(state, { dj: null, queue: [], nowPlaying: null, playing: false, positionMs: 0, startedAt: null });
   assert.equal(isMusicActive(state), false);
 });
 
@@ -67,24 +68,46 @@ test('addTrack accepts a radio track from any http(s) host', () => {
   assert.equal(addTrack(store, ROOM, radioTrack()).ok, true);
 });
 
-test('addTrack rejects a YouTube track whose host is not googlevideo', () => {
+test('addTrack stores the video id and the canonical watch URL for a YouTube track', () => {
   const store = createMusicStore();
-  const raw = addTrack(store, ROOM, ytTrack({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }));
-  assert.equal(raw.ok, false);
-  assert.match(raw.error, /resolved stream URL/);
+  const res = addTrack(store, ROOM, ytTrack({ url: 'https://youtu.be/dQw4w9WgXcQ?t=5' }));
+  assert.equal(res.ok, true);
+  assert.equal(res.track.videoId, 'dQw4w9WgXcQ');
+  assert.equal(res.track.url, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+});
+
+test('addTrack rejects a YouTube track without a valid YouTube video id', () => {
+  const store = createMusicStore();
+  for (const url of [
+    'https://www.youtube.com/watch?v=short',
+    'https://www.youtube.com/feed/trending',
+    'https://rr2---sn-p5qlsnd6.googlevideo.com/videoplayback?x=1',
+    'https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ'
+  ]) {
+    const res = addTrack(store, ROOM, ytTrack({ url }));
+    assert.equal(res.ok, false, url);
+    assert.match(res.error, /valid YouTube link/);
+  }
   assert.equal(getOrCreateMusicState(store, ROOM).queue.length, 0);
 });
 
-test('addTrack rejects a youtube.com host even with a googlevideo-looking path', () => {
+test('the playback clock runs while playing, freezes on pause and resets on advance', () => {
   const store = createMusicStore();
-  const res = addTrack(store, ROOM, ytTrack({ url: 'https://music.youtube.com/watch?v=x' }));
-  assert.equal(res.ok, false);
-});
-
-test('addTrack accepts a googlevideo subdomain host', () => {
-  const store = createMusicStore();
-  const res = addTrack(store, ROOM, ytTrack({ url: 'https://rr2---sn-p5qlsnd6.googlevideo.com/videoplayback?x=1' }));
-  assert.equal(res.ok, true);
+  addTrack(store, ROOM, ytTrack());
+  const state = advance(store, ROOM);
+  assert.equal(state.playing, true);
+  state.startedAt = Date.now() - 5000; // pretend 5s have played
+  assert.ok(Math.abs(currentPositionSec(state) - 5) < 0.5);
+  setPlaying(store, ROOM, false);
+  const frozen = currentPositionSec(state);
+  assert.ok(Math.abs(frozen - 5) < 0.5);
+  assert.equal(state.startedAt, null);
+  assert.equal(currentPositionSec(state), frozen, 'a paused clock does not move');
+  setPlaying(store, ROOM, true);
+  assert.ok(currentPositionSec(state) >= frozen, 'resume continues from the frozen position');
+  addTrack(store, ROOM, ytTrack({ id: 'track-9' }));
+  advance(store, ROOM);
+  assert.ok(currentPositionSec(state) < 1, 'a new track starts at zero');
 });
 
 test('addTrack rejects bad titles, urls, sources and durations', () => {
@@ -231,7 +254,7 @@ test('stopMusic clears DJ, queue, nowPlaying and playback', () => {
   addTrack(store, ROOM, radioTrack({ id: 'a' }));
   advance(store, ROOM);
   const state = stopMusic(store, ROOM);
-  assert.deepEqual(state, { dj: null, queue: [], nowPlaying: null, playing: false });
+  assert.deepEqual(state, { dj: null, queue: [], nowPlaying: null, playing: false, positionMs: 0, startedAt: null });
   assert.equal(isMusicActive(state), false);
 });
 
@@ -243,7 +266,7 @@ test('clearRoom drops the room state entirely', () => {
   assert.equal(store.has(ROOM), false);
   assert.equal(djForRoom(store, ROOM), null);
   // A fresh state is born on next access.
-  assert.deepEqual(getOrCreateMusicState(store, ROOM), { dj: null, queue: [], nowPlaying: null, playing: false });
+  assert.deepEqual(getOrCreateMusicState(store, ROOM), { dj: null, queue: [], nowPlaying: null, playing: false, positionMs: 0, startedAt: null });
 });
 
 test('rooms are independent', () => {

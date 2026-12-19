@@ -133,7 +133,7 @@ const errorsTo = (sock) => sock.emitted.filter((e) => e.event === 'music-error')
 const RADIO = { title: 'Lo-fi Radio', url: 'https://example.com/stream.mp3', source: 'radio', duration: null };
 const YT_RESOLVED = {
   title: 'Test Song',
-  url: 'https://rr1---sn-abc123.googlevideo.com/videoplayback?expire=1&sig=abc',
+  url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
   source: 'youtube',
   duration: 213
 };
@@ -149,7 +149,7 @@ test('first claim broadcasts music-state with the DJ', async () => {
   assert.equal(states.length, 1);
   assert.deepEqual(states[0].payload, {
     dj: { userId: VICTIM_ID, name: 'User-aaaa' },
-    queue: [], nowPlaying: null, playing: false
+    queue: [], nowPlaying: null, playing: false, position: 0
   });
   assert.equal(victim.emitted.length, 0); // no error to the claimant
 });
@@ -203,16 +203,16 @@ test('any member can queue a radio track; the server assigns the id', async () =
   assert.equal(state.playing, false, 'queueing never starts playback');
 });
 
-test('queueing a resolved YouTube track works; a raw youtube.com URL is refused', async () => {
+test('queueing a YouTube track works; a non-YouTube URL marked youtube is refused', async () => {
   stubRooms({ room1: publicRoom });
   const { io, victim, attacker } = connectPair();
   seedRoom();
   await queueAdd(attacker, YT_RESOLVED);
   assert.equal(lastState(io).queue.length, 1);
-  await queueAdd(attacker, { title: 'Raw', url: 'https://www.youtube.com/watch?v=x', source: 'youtube', duration: 5 });
+  await queueAdd(attacker, { title: 'Raw', url: 'https://rr1---sn-abc123.googlevideo.com/videoplayback?x=1', source: 'youtube', duration: 5 });
   assert.equal(lastState(io).queue.length, 1, 'the bad track was not queued');
   assert.equal(errorsTo(attacker).length, 1);
-  assert.match(errorsTo(attacker)[0].payload.message, /resolved stream URL/);
+  assert.match(errorsTo(attacker)[0].payload.message, /valid YouTube link/);
 });
 
 test('queueing an invalid track answers music-error and broadcasts nothing', async () => {
@@ -323,7 +323,7 @@ test('stop is owner/mod-only and clears queue + nowPlaying + DJ', async () => {
   assert.equal(errorsTo(attacker).length, 1);
   assert.match(errorsTo(attacker)[0].payload.message, /Only a room owner\/moderator/);
   await stop(victim);
-  assert.deepEqual(lastState(io), { dj: null, queue: [], nowPlaying: null, playing: false });
+  assert.deepEqual(lastState(io), { dj: null, queue: [], nowPlaying: null, playing: false, position: 0 });
   // The slot is free again after a stop.
   await claim(attacker);
   assert.equal(errorsTo(attacker).length, 1, 'no new error');

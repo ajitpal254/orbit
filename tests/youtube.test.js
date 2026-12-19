@@ -1,179 +1,104 @@
-// Tests for the YouTube resolver (v0.10.0): lib/youtube.js.
-// isYouTubeUrl is pure; resolveYouTubeAudio runs against a stubbed
-// executor, so no test ever calls the real yt-dlp binary or the
-// network. One test proves the real binary resolves from this
-// sandbox (see the report) — that is a manual check, not a unit
-// test, because CI must not depend on YouTube being reachable.
+// Tests for lib/youtube.js (IFrame Player): link parsing and the
+// oEmbed lookup. The network is always stubbed — no test calls YouTube.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  isYouTubeUrl,
-  YouTubeUnavailableError,
-  resolveYouTubeAudio
-} = require('../lib/youtube');
+const { parseVideoId, isYouTubeUrl, resolveYouTube } = require('../lib/youtube');
 
-const GOOD_URL = 'https://rr2---sn-p5qlsnd6.googlevideo.com/videoplayback?expire=1&sig=abc';
-const YT_WATCH = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+const ID = 'dQw4w9WgXcQ';
+const okFetch = (body, status = 200) => async () => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => body
+});
 
-// A capturing logger: every call is recorded so the "never log the
-// audio URL" assertion can inspect exactly what was logged.
-const captureLog = () => {
-  const calls = [];
-  return {
-    calls,
-    log: {
-      info: (fields, msg) => calls.push({ level: 'info', fields, msg }),
-      warn: (fields, msg) => calls.push({ level: 'warn', fields, msg })
-    }
-  };
-};
-
-// --- isYouTubeUrl ---------------------------------------------------------------
-
-test('isYouTubeUrl accepts the YouTube hosts', () => {
+test('parseVideoId reads the id from every YouTube link form', () => {
   for (const url of [
-    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-    'https://youtube.com/watch?v=dQw4w9WgXcQ',
-    'https://m.youtube.com/watch?v=dQw4w9WgXcQ',
-    'https://music.youtube.com/watch?v=dQw4w9WgXcQ',
-    'https://youtu.be/dQw4w9WgXcQ',
-    'http://youtu.be/dQw4w9WgXcQ'
+    `https://www.youtube.com/watch?v=${ID}`,
+    `https://youtube.com/watch?v=${ID}&t=30s`,
+    `https://m.youtube.com/watch?v=${ID}`,
+    `https://music.youtube.com/watch?v=${ID}&list=abc`,
+    `https://youtu.be/${ID}?si=xyz`,
+    `https://www.youtube.com/shorts/${ID}`,
+    `https://www.youtube.com/embed/${ID}`,
+    `https://www.youtube.com/live/${ID}`
   ]) {
+    assert.equal(parseVideoId(url), ID, url);
     assert.equal(isYouTubeUrl(url), true, url);
   }
 });
 
-test('isYouTubeUrl rejects everything else', () => {
+test('parseVideoId rejects other hosts, bad ids and non-links', () => {
   for (const url of [
-    'https://example.com/watch?v=x',
-    'https://www.googlevideo.com/videoplayback?x=1',
+    'https://youtube.com.evil.example/watch?v=' + ID,
+    'https://notyoutube.com/watch?v=' + ID,
+    'https://www.youtube.com/watch?v=short',
+    'https://www.youtube.com/watch',
+    'https://www.youtube.com/feed/trending',
     'https://rr1---sn-abc.googlevideo.com/videoplayback',
-    'https://www.youtube.com.evil.com/watch?v=x',
-    'https://notyoutube.com/watch?v=x',
-    'ftp://www.youtube.com/watch?v=x',
+    'ftp://www.youtube.com/watch?v=' + ID,
     'not a url',
     '',
     null,
-    undefined,
     42
   ]) {
-    assert.equal(isYouTubeUrl(url), false, String(url));
+    assert.equal(parseVideoId(url), null, String(url));
   }
 });
 
-// --- resolveYouTubeAudio with a stubbed executor ---------------------------------
-
-const stubExecSuccess = (over = {}) => async (args) => {
-  assert.ok(Array.isArray(args), 'executor receives argv');
-  assert.ok(args.includes('--dump-json'), 'uses --dump-json for metadata + URL in one call');
-  assert.ok(args.includes('bestaudio'), 'selects the best audio format');
-  assert.ok(args.includes('--no-playlist'), 'never resolves a whole playlist');
-  return {
-    stdout: JSON.stringify({
-      title: 'Rick Astley - Never Gonna Give You Up',
-      duration: 213,
-      url: GOOD_URL,
-      ...over
-    })
-  };
-};
-
-test('resolve returns audioUrl + title + duration from one dump-json call', async () => {
-  const { log, calls } = captureLog();
-  const res = await resolveYouTubeAudio(YT_WATCH, { exec: stubExecSuccess(), log });
-  assert.deepEqual(res, { audioUrl: GOOD_URL, title: 'Rick Astley - Never Gonna Give You Up', duration: 213 });
-  // Success logs title/duration/host — never the signed audio URL.
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].level, 'info');
-  assert.equal(calls[0].fields.title, 'Rick Astley - Never Gonna Give You Up');
-  assert.equal(calls[0].fields.duration, 213);
-  assert.match(calls[0].fields.host, /\.googlevideo\.com$/);
-  assert.ok(!JSON.stringify(calls).includes(GOOD_URL), 'the audio URL must never appear in logs');
-  assert.ok(!JSON.stringify(calls).includes('sig=abc'), 'the signature must never appear in logs');
-});
-
-test('resolve tolerates a missing duration (null) and a missing title', async () => {
-  const res = await resolveYouTubeAudio(YT_WATCH, {
-    exec: stubExecSuccess({ duration: undefined, title: undefined })
+test('resolveYouTube returns the id, canonical url and the oEmbed title', async () => {
+  let called = null;
+  const res = await resolveYouTube(`https://youtu.be/${ID}`, {
+    fetchImpl: async (u) => { called = u; return okFetch({ title: '  Never Gonna Give You Up  ' })(); }
   });
-  assert.equal(res.duration, null);
-  assert.equal(res.title, 'Unknown title');
-  assert.equal(res.audioUrl, GOOD_URL);
+  assert.deepEqual(res, {
+    videoId: ID,
+    url: `https://www.youtube.com/watch?v=${ID}`,
+    title: 'Never Gonna Give You Up',
+    duration: null
+  });
+  assert.match(called, /^https:\/\/www\.youtube\.com\/oembed\?url=/);
 });
 
-test('resolve rejects a non-YouTube URL before running anything', async () => {
+test('resolveYouTube falls back to a generic title and caps a long one', async () => {
+  const none = await resolveYouTube(`https://youtu.be/${ID}`, { fetchImpl: okFetch({}) });
+  assert.equal(none.title, 'YouTube video');
+  const long = await resolveYouTube(`https://youtu.be/${ID}`, { fetchImpl: okFetch({ title: 'x'.repeat(500) }) });
+  assert.equal(long.title.length, 200);
+});
+
+test('resolveYouTube rejects a non-YouTube link without calling the network', async () => {
   let ran = false;
-  const exec = async () => { ran = true; return { stdout: '{}' }; };
   await assert.rejects(
-    resolveYouTubeAudio('https://example.com/video.mp4', { exec }),
-    (err) => err.code === 'YOUTUBE_UNAVAILABLE'
+    resolveYouTube('https://example.com/a.mp3', { fetchImpl: async () => { ran = true; } }),
+    { code: 'YOUTUBE_UNAVAILABLE', reason: 'not-a-youtube-url' }
   );
-  assert.equal(ran, false, 'the executor must not run for a non-YouTube URL');
+  assert.equal(ran, false);
 });
 
-test('executor failure (non-zero exit) becomes YOUTUBE_UNAVAILABLE', async () => {
-  const err = new Error('Command failed');
-  err.code = 1;
-  const exec = async () => { throw err; };
-  await assert.rejects(
-    resolveYouTubeAudio(YT_WATCH, { exec }),
-    (e) => e instanceof YouTubeUnavailableError && e.code === 'YOUTUBE_UNAVAILABLE'
-  );
+test('oEmbed 401 means not embeddable; other failures are coarse reasons', async () => {
+  await assert.rejects(resolveYouTube(`https://youtu.be/${ID}`, { fetchImpl: okFetch({}, 401) }),
+    { code: 'YOUTUBE_UNAVAILABLE', reason: 'not-embeddable' });
+  await assert.rejects(resolveYouTube(`https://youtu.be/${ID}`, { fetchImpl: okFetch({}, 404) }),
+    { code: 'YOUTUBE_UNAVAILABLE', reason: 'upstream-404' });
+  await assert.rejects(resolveYouTube(`https://youtu.be/${ID}`, { fetchImpl: async () => { throw new Error('boom'); } }),
+    { code: 'YOUTUBE_UNAVAILABLE', reason: 'fetch-failed' });
+  await assert.rejects(resolveYouTube(`https://youtu.be/${ID}`, {
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error('bad json'); } })
+  }), { code: 'YOUTUBE_UNAVAILABLE', reason: 'invalid-json' });
 });
 
-test('executor timeout becomes YOUTUBE_UNAVAILABLE', async () => {
-  const err = new Error('Command timed out');
-  err.killed = true;
-  err.code = 'ETIMEDOUT';
-  const exec = async () => { throw err; };
-  await assert.rejects(
-    resolveYouTubeAudio(YT_WATCH, { exec }),
-    (e) => e.code === 'YOUTUBE_UNAVAILABLE' && /timeout/.test(e.message)
-  );
-});
-
-test('binary missing (ENOENT) becomes YOUTUBE_UNAVAILABLE', async () => {
-  const err = new Error('spawn ENOENT');
-  err.code = 'ENOENT';
-  const exec = async () => { throw err; };
-  await assert.rejects(
-    resolveYouTubeAudio(YT_WATCH, { exec }),
-    (e) => e.code === 'YOUTUBE_UNAVAILABLE'
-  );
-});
-
-test('invalid JSON stdout becomes YOUTUBE_UNAVAILABLE', async () => {
-  const exec = async () => ({ stdout: 'WARNING: [youtube] something\nnot json' });
-  await assert.rejects(
-    resolveYouTubeAudio(YT_WATCH, { exec }),
-    (e) => e.code === 'YOUTUBE_UNAVAILABLE'
-  );
-});
-
-test('JSON without a stream URL becomes YOUTUBE_UNAVAILABLE', async () => {
-  const exec = async () => ({ stdout: JSON.stringify({ title: 'x', duration: 5 }) });
-  await assert.rejects(
-    resolveYouTubeAudio(YT_WATCH, { exec }),
-    (e) => e.code === 'YOUTUBE_UNAVAILABLE'
-  );
-});
-
-test('a non-googlevideo URL in the JSON is rejected (never queued)', async () => {
-  const exec = async () => ({
-    stdout: JSON.stringify({ title: 'x', duration: 5, url: 'https://www.youtube.com/watch?v=x' })
+test('a slow lookup times out as YOUTUBE_UNAVAILABLE', async () => {
+  const hang = (u, { signal }) => new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
   });
-  await assert.rejects(
-    resolveYouTubeAudio(YT_WATCH, { exec }),
-    (e) => e.code === 'YOUTUBE_UNAVAILABLE'
-  );
+  await assert.rejects(resolveYouTube(`https://youtu.be/${ID}`, { fetchImpl: hang, timeoutMs: 20 }),
+    { code: 'YOUTUBE_UNAVAILABLE', reason: 'timeout' });
 });
 
-test('failure logs only a coarse reason, never the URL', async () => {
-  const { log, calls } = captureLog();
-  const exec = async () => { throw Object.assign(new Error('boom'), { code: 1 }); };
-  await assert.rejects(resolveYouTubeAudio(YT_WATCH, { exec, log }));
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].level, 'warn');
-  assert.ok(!JSON.stringify(calls).includes(YT_WATCH), 'the input URL must not be logged either');
-  assert.ok(!JSON.stringify(calls).includes(GOOD_URL));
+test('failures log only a coarse reason, never the link', async () => {
+  const lines = [];
+  const log = { warn: (obj, msg) => lines.push(JSON.stringify([obj, msg])) };
+  await assert.rejects(resolveYouTube(`https://youtu.be/${ID}`, { fetchImpl: okFetch({}, 404), log }));
+  assert.ok(lines.length > 0);
+  assert.equal(lines.join('').includes(ID), false);
 });
