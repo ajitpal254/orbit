@@ -7,15 +7,15 @@
     "google-auth-library": "^11.3.4",
     "mongoose": "^9.11.4",
     "multer": "2.5.0",
-    "nodemailer": "10.5.0",
+    "nodemailer": "10.6.7",
     "pino": "^10.4.0",
     "socket.io": "^4.8.1",
     "web-push": "^4.0.0",
-    "youtube-dl-exec": "3.1.19"
+    "youtube-dl-exec": "3.1.20"
   },
   "description": "Orbit — spatial voice chat for friends. Rooms, not servers; people as floating orbs.",
   "devDependencies": {
-    "mongodb-memory-server": "^10.4.3",
+    "mongodb-memory-server": "^12.1.0",
     "playwright": "^1.65.0"
   },
   "engines": {
